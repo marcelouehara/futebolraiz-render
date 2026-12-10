@@ -1,0 +1,141 @@
+name: longo
+
+# Video longo do Futebol Raiz (16:9, ~10 min), disparado pelo n8n 2x por semana. Detalhes no longo.py.
+on:
+  repository_dispatch:
+    types: [longo]
+
+permissions:
+  contents: write
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    concurrency:
+      group: longo
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias
+        timeout-minutes: 15
+        run: |
+          if ! command -v ffmpeg; then
+            for i in 1 2 3; do
+              curl -sfL --retry 3 --max-time 240 -o /tmp/ff.tar.xz \
+                https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz && break
+              echo "download do ffmpeg falhou (tentativa $i)"; sleep 10
+            done
+            if [ -s /tmp/ff.tar.xz ]; then
+              mkdir -p /tmp/ff && tar -xf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1
+              echo "/tmp/ff/bin" >> "$GITHUB_PATH"; export PATH="/tmp/ff/bin:$PATH"
+            else
+              timeout 120 sudo apt-get update -qq || true
+              timeout 300 sudo apt-get install -y -qq ffmpeg > /dev/null
+            fi
+          fi
+          ffmpeg -version | head -1
+          ls /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
+          for i in 1 2 3; do timeout 300 pip install -q --retries 5 --timeout 30 pillow && break; sleep 15; done
+
+      - name: Montar e subir no YouTube
+        env:
+          JOB: ${{ toJson(github.event.client_payload.job) }}
+          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python3 longo.py
+
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado
+          path: |
+            out/longo.json
+            out/thumb.jpg
+          if-no-files-found: ignore
+
+      # teste: o mp4 fica nos artefatos (7 dias) para assistir
+      - name: Guardar video de teste
+        if: github.event.client_payload.job.teste == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: out/longo.mp4
+          retention-days: 7
+
+  avisar:
+    needs: montar
+    if: always()
+    runs-on: ubuntu-latest
+    # mesmo grupo do render.yml dos Shorts: os dois fazem push forcado no branch videos
+    concurrency:
+      group: render
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: resultado
+          path: res
+
+      - name: Historico, capa e Slack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ toJson(github.event.client_payload.job) }}
+          SLACK_TOKEN: ${{ secrets.SLACK_DATADUX_BOT_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'EOF'
+          import csv, datetime, json, os, shutil, subprocess, urllib.request
+          job = json.loads(os.environ["JOB"])
+          ok = os.path.exists("res/longo.json")
+          r = json.load(open("res/longo.json")) if ok else {}
+          pub = "https://marcelouehara.github.io/futebolraiz-render/"
+          subido = bool(r.get("video_id"))
+          if subido or (ok and r.get("teste")):
+              os.makedirs("/tmp/pub", exist_ok=True)
+              sh = lambda c: subprocess.run(c, shell=True, check=True)
+              if subprocess.run("git init -q /tmp/pub && cd /tmp/pub && git fetch -q https://github.com/${GITHUB_REPOSITORY}.git videos", shell=True).returncode == 0:
+                  sh("cd /tmp/pub && git archive FETCH_HEAD | tar -x -C /tmp/pub && rm -rf .git")
+              else:
+                  sh("rm -rf /tmp/pub/.git")
+              shutil.copy("res/thumb.jpg", f"/tmp/pub/longo-{job['id']}.jpg")
+              if subido:
+                  path = "/tmp/pub/longo_historico.csv"
+                  novo = not os.path.exists(path)
+                  with open(path, "a", newline="") as f:
+                      w = csv.writer(f)
+                      if novo:
+                          w.writerow(["data", "id", "pagina", "titulo", "fonte", "duracao", "video", "publicar_em"])
+                      w.writerow([datetime.date.today().isoformat(), job["id"], job.get("pagina", ""), job["title"],
+                                  job.get("source_url", ""), r.get("duracao"), r.get("url"), r.get("publicar_em") or ""])
+              cmds = ["cd /tmp/pub", "git init -q -b videos", "git config user.name futebolraiz-render",
+                      "git config user.email actions@github.com", "git add -A",
+                      "git commit -q -m \"longo $(date -u +%FT%TZ)\"",
+                      "git push -q -f https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git videos"]
+              sh(" && ".join(cmds))
+          if subido:
+              quando = r.get("publicar_em") or "agora"
+              txt = (f":clapper: *Futebol Raiz* video longo agendado ({quando} UTC): {r['title']}\n"
+                     f"{r['duracao'] // 60}:{r['duracao'] % 60:02d} min, {r.get('imagens')} imagens"
+                     f" ({r.get('imagens_wavespeed', 0)} na WaveSpeed) | capa: {r.get('capa')}\n"
+                     f"Video: {r['url']}\nCapa: {pub}longo-{job['id']}.jpg")
+          elif ok and r.get("teste"):
+              txt = (f":test_tube: *Futebol Raiz* video longo de TESTE pronto: {r['title']} "
+                     f"({r['duracao'] // 60}:{r['duracao'] % 60:02d} min). mp4 nos artefatos: {os.environ['RUN_URL']}\n"
+                     f"Capa: {pub}longo-{job['id']}.jpg")
+          else:
+              txt = (f":rotating_light: *Futebol Raiz* video longo FALHOU: {job.get('title')}\n"
+                     f"Log: {os.environ['RUN_URL']}")
+          req = urllib.request.Request("https://slack.com/api/chat.postMessage",
+              json.dumps({"channel": "C0CEWMUD90S", "text": txt}).encode(),
+              {"Authorization": "Bearer " + os.environ["SLACK_TOKEN"], "Content-Type": "application/json; charset=utf-8"})
+          print("slack:", json.load(urllib.request.urlopen(req, timeout=30)).get("ok"))
+          EOF
