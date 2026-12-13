@@ -1,6 +1,6 @@
 name: longo
 
-# Video longo do Futebol Raiz (16:9, ~10 min), disparado pelo n8n 2x por semana. Detalhes no longo.py.
+# Video longo do Futebol Raiz (16:9, ~10 min), 100% animado em HyperFrames, disparado pelo n8n 2x por semana. Detalhes no longo.py.
 on:
   repository_dispatch:
     types: [longo]
@@ -17,6 +17,10 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Dependencias
         timeout-minutes: 15
@@ -36,16 +40,15 @@ jobs:
             fi
           fi
           ffmpeg -version | head -1
-          ls /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf
-          for i in 1 2 3; do timeout 300 pip install -q --retries 5 --timeout 30 pillow && break; sleep 15; done
+          node --version
+          for i in 1 2 3; do timeout 600 npx -y hyperframes@0.10.41 --version && break; sleep 15; done
 
       - name: Montar e subir no YouTube
         env:
           JOB: ${{ toJson(github.event.client_payload.job) }}
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
+          HYPERFRAMES_NO_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
@@ -124,8 +127,7 @@ jobs:
           if subido:
               quando = r.get("publicar_em") or "agora"
               txt = (f":clapper: *Futebol Raiz* video longo agendado ({quando} UTC): {r['title']}\n"
-                     f"{r['duracao'] // 60}:{r['duracao'] % 60:02d} min, {r.get('imagens')} imagens"
-                     f" ({r.get('imagens_wavespeed', 0)} na WaveSpeed) | capa: {r.get('capa')}\n"
+                     f"{r['duracao'] // 60}:{r['duracao'] % 60:02d} min, animado (HyperFrames), {r.get('gols', 0)} gols | capa: {r.get('capa')}\n"
                      f"Video: {r['url']}\nCapa: {pub}longo-{job['id']}.jpg")
           elif ok and r.get("teste"):
               txt = (f":test_tube: *Futebol Raiz* video longo de TESTE pronto: {r['title']} "
