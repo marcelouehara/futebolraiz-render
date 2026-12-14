@@ -7,7 +7,7 @@ JOB (env, JSON = client_payload.job): {"id", "title", "youtube_description", "th
   "source_url", "source_title", "pagina", "publicar_em"?, "teste"?}
 Voz: Fish Audio, voz do canal no modelo gratis s2.1-pro-free. Nao cai para o s1 pago (decisao do Marcelo).
 Cenas: cenas_hf.py. Som: torcida de estadio CC0 de fundo + rugido nos gols (audio/CREDITOS.md).
-Upload: API do YouTube, agendado em publicar_em, conteudo sintetico, com capa.
+Upload: API do YouTube, agendado em publicar_em, com capa (sem rotulo de IA desde 14/12/2026, pedido do Marcelo).
 Teste ("teste": true): nao sobe no YouTube; o mp4 fica como artefato do Actions.
 Saida: out/longo.json, out/thumb.jpg, out/longo.mp4.
 """
@@ -26,7 +26,7 @@ import cenas_hf as hf
 HF = ["npx", "-y", "hyperframes@0.10.41"]
 MAX_CENAS = 56
 AVISO_DESC = ("Animações ilustrativas, sem imagens reais. "
-              "Narração com voz gerada por IA, baseada em fatos documentados.")
+              "Narração baseada em fatos documentados.")
 AQUI = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("HYPERFRAMES_NO_TELEMETRY", "1")
 os.environ.setdefault("DO_NOT_TRACK", "1")
@@ -130,7 +130,7 @@ def upload():
     tk = token()
     pub = job.get("publicar_em")
     status = {"privacyStatus": "private", "publishAt": pub} if pub else {"privacyStatus": "public"}
-    status.update({"selfDeclaredMadeForKids": False, "containsSyntheticMedia": True})
+    status.update({"selfDeclaredMadeForKids": False, "containsSyntheticMedia": False})  # 14/12/2026: Marcelo pediu para nao marcar como IA
     meta = {"snippet": {"title": job["title"][:100], "description": descricao[:4900], "tags": tags,
                         "categoryId": "17", "defaultLanguage": "pt-BR", "defaultAudioLanguage": "pt-BR"}, "status": status}
     size = os.path.getsize("out/longo.mp4")
