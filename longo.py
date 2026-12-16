@@ -23,6 +23,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cenas_hf as hf
 
+import sys  # noqa: E402
+sys.path.append(os.path.abspath("motor"))  # capa_ia.py vem do motor do Dux Mundi
+import capa_ia  # noqa: E402
+
 HF = ["npx", "-y", "hyperframes@0.10.41"]
 MAX_CENAS = 56
 AVISO_DESC = ("Animações ilustrativas, sem imagens reais. "
@@ -106,8 +110,10 @@ resultado["gols"] = len(gols)
 # ---------- capa ----------
 CAPA = os.path.abspath("work/capa")
 os.makedirs(CAPA, exist_ok=True)
-open(f"{CAPA}/index.html", "w").write(hf.capa_html(job.get("thumb_text") or job["title"], job.get("thumb_sub") or "",
-                                                   job.get("thumb_placar") if isinstance(job.get("thumb_placar"), dict) else None))
+# capa com ilustracao do tema (kie); se a IA falhar, a capa antiga
+if not capa_ia.gerar("futebolraiz", job, CAPA):
+    open(f"{CAPA}/index.html", "w").write(hf.capa_html(job.get("thumb_text") or job["title"], job.get("thumb_sub") or "",
+                                                       job.get("thumb_placar") if isinstance(job.get("thumb_placar"), dict) else None))
 shutil.copy(f"{PROJ}/hyperframes.json", f"{CAPA}/hyperframes.json")
 run(*HF, "snapshot", CAPA, "--at", "0.5", "--no-end", "-o", os.path.abspath("work/capa_snap"), quiet=False)
 png = next(os.path.join(dp, f) for dp, _, fs in os.walk("work/capa_snap") for f in fs if f.endswith(".png"))

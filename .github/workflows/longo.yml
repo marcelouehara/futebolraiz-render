@@ -17,6 +17,10 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: marcelouehara/duxmundi-render
+          path: motor
 
       - uses: actions/setup-node@v4
         with:
@@ -47,6 +51,8 @@ jobs:
         env:
           JOB: ${{ toJson(github.event.client_payload.job) }}
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
+          WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
           HYPERFRAMES_NO_TELEMETRY: "1"
           DO_NOT_TRACK: "1"
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
