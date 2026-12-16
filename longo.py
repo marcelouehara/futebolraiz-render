@@ -120,7 +120,8 @@ png = next(os.path.join(dp, f) for dp, _, fs in os.walk("work/capa_snap") for f 
 run("ffmpeg", "-y", "-i", png, "-vf", "scale=1280:720", "-q:v", "2", "out/thumb.jpg")
 
 tags = [h.replace("#", "").strip() for h in job.get("hashtags") or [] if h.strip()]
-descricao = (job["youtube_description"] + "\n\n" + "\n".join(marcas) + "\n\n" + AVISO_DESC + "\n\nFontes: Wikipedia ("
+CTA_EBOOK = "🎬 Quer criar vídeos com IA no automático? Guia completo + robô grátis: https://datadux.com.br/ebook/guia-ia-videos-automaticos"
+descricao = (CTA_EBOOK + "\n\n" + job["youtube_description"] + "\n\n" + "\n".join(marcas) + "\n\n" + AVISO_DESC + "\n\nFontes: Wikipedia ("
              + job.get("source_title", "") + ") " + job.get("source_url", "") + "\n\n" + " ".join("#" + x.replace(" ", "") for x in tags[:5]))
 resultado["descricao"] = descricao
 
