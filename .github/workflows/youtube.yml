@@ -1,0 +1,49 @@
+name: youtube
+
+# Sobe o Short no YouTube agendado (17/12/2026). Disparado pelo n8n depois do render; o TikTok segue pelo Buffer.
+on:
+  repository_dispatch:
+    types: [youtube]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  youtube:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Subir no YouTube
+        env:
+          JOB: ${{ toJson(github.event.client_payload) }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python3 youtube.py
+
+      # resultado vai para o branch videos (GitHub Pages), onde o n8n confere
+      - name: Publicar resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/pub
+          if git fetch -q origin videos; then git archive FETCH_HEAD | tar -x -C /tmp/pub; fi
+          cp out/*.yt.json /tmp/pub/
+          cd /tmp/pub
+          # resultado de video que ja saiu do branch nao serve mais
+          for f in *.yt.json; do [ -f "${f%.yt.json}.mp4" ] || rm -f "$f"; done
+          cp "$GITHUB_WORKSPACE"/out/*.yt.json . 
+          git init -q -b videos
+          git config user.name "${GITHUB_REPOSITORY#*/}"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -q -m "youtube $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" videos
+          # falhou no YouTube? o job fica vermelho tambem (o n8n avisa no Slack pelo .yt.json)
+          python3 -c "import json,glob,sys; sys.exit(0 if all(json.load(open(f)).get('ok') for f in glob.glob('$GITHUB_WORKSPACE/out/*.yt.json')) else 1)"
