@@ -14,9 +14,24 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.client_payload.ref || github.ref }}
+
+      # Short em motion (30/12/2026): motor de cenas do Dux Mundi com MARCA=futebol
+      - uses: actions/checkout@v4
+        if: ${{ github.event.client_payload.motion }}
+        with:
+          repository: marcelouehara/duxmundi-render
+          path: motor
+          ref: ${{ github.event.client_payload.motor_ref || 'main' }}
+
+      - uses: actions/setup-node@v4
+        if: ${{ github.event.client_payload.motion }}
+        with:
+          node-version: 22
 
       - name: Cache do modelo de legenda (evita o 429 do Hugging Face)
         uses: actions/cache@v4
@@ -45,13 +60,22 @@ jobs:
           fi
           ffmpeg -version | head -1
           fc-list | grep -qi dejavu || echo "aviso: fonte DejaVu ausente"
-          for i in 1 2 3; do timeout 300 pip install -q --retries 5 --timeout 30 edge-tts faster-whisper && break; sleep 15; done
+          if [ "${{ github.event.client_payload.motion }}" = "true" ]; then
+            for i in 1 2 3; do timeout 600 npx -y hyperframes@0.10.41 --version && break; sleep 15; done
+          else
+            for i in 1 2 3; do timeout 300 pip install -q --retries 5 --timeout 30 edge-tts faster-whisper && break; sleep 15; done
+          fi
 
       - name: Renderizar
         env:
           JOB: ${{ toJson(github.event.client_payload) }}
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
-        run: python3 render.py
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HYPERFRAMES_NO_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
+          MOTION: ${{ github.event.client_payload.motion }}
+        run: if [ "$MOTION" = "true" ]; then python3 short_motion.py; else python3 render.py; fi
 
       # Branch "videos" sem historico: guarda so os 5 videos mais recentes (o Buffer baixa logo apos publicar)
       - name: Publicar no branch videos

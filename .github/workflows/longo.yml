@@ -17,10 +17,14 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          # previa: o n8n manda client_payload.ref (branch deste repo) e motor_ref (branch do motor); sem isso = producao
+          ref: ${{ github.event.client_payload.ref || github.ref }}
       - uses: actions/checkout@v4
         with:
           repository: marcelouehara/duxmundi-render
           path: motor
+          ref: ${{ github.event.client_payload.motor_ref || 'main' }}
 
       - uses: actions/setup-node@v4
         with:
@@ -53,6 +57,8 @@ jobs:
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
           KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
           WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           HYPERFRAMES_NO_TELEMETRY: "1"
           DO_NOT_TRACK: "1"
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
