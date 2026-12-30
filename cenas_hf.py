@@ -574,9 +574,123 @@ def t_placar(c, d):
         c.selo(d["selo"], 960, 615 if gols else 760, VM, max(c.T(d.get("selo_gatilho"), c.d * 0.8), tf), rot=-2, size=96)
 
 
+# ---------------- cenas com imagem (30/12/2026, pedido do Marcelo): foto real, documento real, jornal ----------------
+# A imagem vem do imagens.py do motor (duxmundi-render): fotos dos artigos da Wikipedia do tema e do Commons, so licenca
+# livre, credito pequeno no rodape. Desenho de IA (Cloudflare) so quando falta foto: cartoon, SEM ROSTO.
+PASTA = [None]
+
+
+def tam_img(path):
+    import subprocess
+    try:
+        o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                           capture_output=True, text=True, timeout=30).stdout.strip().split(",")
+        return int(o[0]), int(o[1])
+    except Exception:  # noqa: BLE001
+        return 1200, 800
+
+
+def _img(c, d):
+    rel = d.get("_img")
+    if not rel or not PASTA[0]:
+        raise ValueError("sem imagem")
+    w, h = tam_img(f"{PASTA[0]}/{rel}")
+    return rel, max(0.5, min(2.2, w / max(h, 1)))
+
+
+def _credito(c, txt):
+    if txt:
+        c.front.append(f'<div style="position:absolute;left:0;top:1030px;width:1920px;text-align:center;font-family:Oswald;font-size:20px;'
+                       f'letter-spacing:0.05em;color:{CINZA}" data-layout-allow-overlap>{esc(txt)}</div>')
+
+
+def _chave(c, txt, t, left, top, maxw, cor=VM):
+    if not txt:
+        return
+    e = c.uid("ch")
+    fs = fit(txt, maxw - 60, 96)
+    c.front.append(f'<div id="{e}" style="position:absolute;left:{left:.0f}px;top:{top:.0f}px;max-width:{maxw:.0f}px;padding:6px 26px;background:{cor};'
+                   f'border:6px solid {TI};font-family:\'League Gothic\';font-size:{fs}px;line-height:1.05;color:{texto_sobre(cor)};white-space:nowrap" data-layout-allow-overlap>{esc(txt)}</div>')
+    c.js.append(f'tl.fromTo("#{e}", {{ opacity: 0, x: -80, rotation: -4 }}, {{ opacity: 1, x: 0, rotation: -2, duration: 0.45, ease: "back.out(1.6)" }}, {t});')
+
+
+def t_foto(c, d):
+    rel, ar = _img(c, d)
+    lado = 1 if sum(map(ord, c.p)) % 2 else -1
+    if ar < 0.95:  # retrato: foto alta de um lado, frase do outro
+        bh = 820
+        bw = bh * ar
+        x, y = (1010 if lado > 0 else 910 - bw), 90
+    else:
+        bw = min(1320, 760 * ar)
+        bh = bw / ar
+        x, y = (1920 - bw) / 2 + lado * 50, max(60, (1080 - bh) / 2 - 40)
+    e, im = c.uid("fo"), c.uid("im")
+    c.back.append(f'<div id="{e}" style="position:absolute;left:{x - 18:.0f}px;top:{y - 18:.0f}px;width:{bw + 36:.0f}px;height:{bh + 36:.0f}px;background:#fff;'
+                  f'padding:18px;border:6px solid {TI};box-shadow:18px 18px 0 {TI}">'
+                  f'<div style="width:100%;height:100%;overflow:hidden"><img id="{im}" src="{rel}" style="width:100%;height:100%;object-fit:cover;'
+                  f'filter:sepia(0.22) saturate(0.85) contrast(1.06)"></div></div>')
+    rot = lado * (2 + sum(map(ord, c.p)) % 3)
+    c.js.append(f'tl.fromTo("#{e}", {{ y: 900, rotation: {-rot * 3}, opacity: 1 }}, {{ y: 0, rotation: {rot * 0.4:.1f}, duration: 0.8, ease: "power3.out" }}, 0.05);')
+    c.js.append(f'tl.to("#{e}", {{ rotation: {-rot * 0.3:.1f}, duration: {max(1.0, c.d - 0.9):.2f}, ease: "none" }}, 0.9);')
+    c.js.append(f'tl.fromTo("#{im}", {{ scale: 1.04 }}, {{ scale: 1.18, xPercent: {-lado * 3}, duration: {c.d:.2f}, ease: "none" }}, 0);')
+    t = c.T(d.get("gatilho"), 1.0)
+    if ar < 0.95:
+        _chave(c, d.get("chave"), t, 150 if lado > 0 else 1060, 470, 760)
+    else:
+        _chave(c, d.get("chave"), t, 120, 900, 1100)
+    _credito(c, d.get("_credito"))
+
+
+def t_documento(c, d):
+    """papel real da epoca (jornal, ingresso, sumula, carta): entra na mesa e a camera desce lendo."""
+    rel, ar = _img(c, d)
+    bw = min(1100, 1500 * ar) if ar < 1 else min(1300, 900 * ar)
+    bh = bw / ar
+    x = (1920 - bw) / 2
+    e, im = c.uid("doc"), c.uid("im")
+    fita = lambda l, r: f'<div style="position:absolute;left:{l};top:-26px;width:190px;height:52px;background:rgba(232,185,49,0.75);transform:rotate({r}deg)"></div>'
+    c.back.append(f'<div id="{e}" style="position:absolute;left:{x:.0f}px;top:90px;width:{bw:.0f}px;height:{bh:.0f}px;background:#fff;border:5px solid {TI};'
+                  f'box-shadow:16px 16px 0 {TI}"><img id="{im}" src="{rel}" style="width:100%;height:100%;object-fit:cover;filter:sepia(0.25) contrast(1.05)">'
+                  f'{fita("8%", -6)}{fita("72%", 5)}</div>')
+    desce = max(0.0, bh - 900)
+    c.js.append(f'tl.fromTo("#{e}", {{ opacity: 0, scale: 1.25, rotation: -4 }}, {{ opacity: 1, scale: 1, rotation: -1, duration: 0.7, ease: "power3.out" }}, 0.05);')
+    c.js.append(f'tl.to("#{e}", {{ y: {-desce:.0f}, rotation: 0.6, scale: 1.04, duration: {max(1.0, c.d - 0.8):.2f}, ease: "sine.inOut" }}, 0.8);')
+    _chave(c, d.get("chave"), c.T(d.get("gatilho"), 1.2), 110, 880, 1100, AZ)
+    _credito(c, d.get("_credito"))
+
+
+def t_jornal(c, d):
+    """pagina de jornal da epoca: nome do jornal, data, manchete gigante (texto de verdade) e foto/desenho."""
+    man = str(d.get("manchete") or "").strip()
+    if not man:
+        raise ValueError("jornal sem manchete")
+    rel = d.get("_img")
+    pw, ph = 1240, 1500
+    e = c.uid("jn")
+    fs = fit(man, pw - 120, 190, k=0.42, minimo=90)
+    img = (f'<div style="margin:22px 60px 0;height:560px;border:4px solid {TI};overflow:hidden"><img id="{e}i" src="{rel}" style="width:100%;height:100%;object-fit:cover;'
+           f'filter:grayscale(0.55) sepia(0.3) contrast(1.1)"></div>') if rel else ""
+    col = "".join(f'<div style="flex:1;height:14px;margin:12px 0;background:#cfc6b2"></div>' for _ in range(3))
+    c.back.append(f'<div id="{e}" style="position:absolute;left:{(1920 - pw) / 2:.0f}px;top:40px;width:{pw}px;height:{ph}px;background:#f4eedf;border:5px solid {TI};'
+                  f'box-shadow:20px 20px 0 {TI};transform-origin:50% 0%">'
+                  f'<div style="margin:30px 60px 0;text-align:center;font-family:\'League Gothic\';font-size:96px;line-height:1;color:{TI};border-bottom:6px double {TI};padding-bottom:10px">GAZETA DO FUTEBOL RAIZ</div>'
+                  f'<div style="margin:8px 60px 0;font-family:Oswald;font-weight:700;font-size:26px;letter-spacing:0.12em;color:{TI};display:flex;justify-content:space-between">'
+                  f'<span>{esc(d.get("data") or "")}</span><span>EDIÇÃO EXTRA</span></div>'
+                  f'<div style="margin:18px 60px 0;text-align:center;font-family:\'League Gothic\';font-size:{fs}px;line-height:0.95;color:{TI}">{esc(man.upper())}</div>'
+                  f'<div style="margin:10px 60px 0;text-align:center;font-family:Oswald;font-weight:700;font-size:{fit(d.get("subtitulo") or "", pw - 140, 40, k=0.5)}px;color:{VM}">{esc(d.get("subtitulo") or "")}</div>'
+                  f'{img}<div style="margin:16px 60px;display:flex;gap:30px;flex-direction:column">{col}{col}</div></div>')
+    c.js.append(f'tl.fromTo("#{e}", {{ scale: 2.2, rotation: 16, opacity: 0 }}, {{ scale: 0.68, rotation: -2, opacity: 1, duration: 0.8, ease: "power4.out" }}, 0.05);')
+    c.js.append(f'tl.to("#{e}", {{ scale: 0.74, y: -120, rotation: -1, duration: {max(1.0, c.d - 1.0):.2f}, ease: "sine.inOut" }}, 0.9);')
+    if rel:
+        c.js.append(f'tl.fromTo("#{e}i", {{ scale: 1 }}, {{ scale: 1.1, duration: {c.d:.2f}, ease: "none" }}, 0);')
+    _credito(c, d.get("_credito"))
+
+
 TIPOS = {"titulo": t_titulo, "lista": t_lista, "placares": t_placares, "cartoes": t_cartoes, "selos": t_selos,
          "citacao": t_citacao, "linha_do_tempo": t_linha, "numero": t_numero, "lance": t_lance,
-         "escalacao": t_escalacao, "placar": t_placar}
+         "escalacao": t_escalacao, "placar": t_placar,
+         "foto": t_foto, "documento": t_documento, "jornal": t_jornal}
 
 
 def palavras_fortes(narr, n=5):
@@ -588,7 +702,8 @@ def montar_cena(pid, d_cena, narr, vd, cores):
     """devolve (html, gols_locais, tipo_usado)."""
     spec = d_cena if isinstance(d_cena, dict) else {}
     tipo = norm(str(spec.get("tipo") or "").replace("_", " ").replace("-", " ")).replace(" ", "_")
-    tipo = {"cartao": "cartoes", "selo": "selos", "linha": "linha_do_tempo", "placar_final": "placar"}.get(tipo, tipo)
+    tipo = {"cartao": "cartoes", "selo": "selos", "linha": "linha_do_tempo", "placar_final": "placar", "photo": "foto", "imagem": "foto",
+            "manchete": "jornal", "newspaper": "jornal", "document": "documento"}.get(tipo, tipo)
     try:
         c = Cena(pid, round(vd + 0.45, 2), narr, vd, cores)
         TIPOS[tipo](c, spec)
@@ -704,6 +819,16 @@ def montar_projeto(pasta, cenas, duracoes, capitulos, cores):
     capitulos: {indice_cena: (n, titulo)}. Devolve (total, marcas de capitulo, tempos absolutos de gol, tipos)."""
     import os
     os.makedirs(f"{pasta}/compositions", exist_ok=True)
+    PASTA[0] = pasta
+    try:  # fotos reais / desenho (imagens.py do motor do Dux Mundi, em ./motor ou MOTOR)
+        import sys
+        sys.path.insert(0, os.environ.get("MOTOR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor"))
+        os.environ.setdefault("MARCA", "futebol")
+        import imagens
+        imagens.preparar(cenas, pasta, "pt", "retro 1970s sports magazine illustration, flat muted colors (mustard, faded red, navy, grass green) on cream paper",
+                         vertical=False, jornal_foto=True)
+    except Exception as e:  # noqa: BLE001  sem imagem, a cena vira titulo
+        print("imagens: preparo falhou:", e, flush=True)
     t, hosts, audios, marcas, gols, tipos = 0.0, [], [], [], [], []
     for i, (c, vd) in enumerate(zip(cenas, duracoes)):
         if i in capitulos:
