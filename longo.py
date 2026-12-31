@@ -29,8 +29,8 @@ import capa_ia  # noqa: E402
 
 HF = ["npx", "-y", "hyperframes@0.10.41"]
 MAX_CENAS = 56
-AVISO_DESC = ("Animações ilustrativas, sem imagens reais. "
-              "Narração baseada em fatos documentados.")
+AVISO_DESC = ("Animações com fotos de arquivo de licença livre (créditos na tela) e ilustrações. "
+              "Narração baseada em fatos documentados.")  # 31/12/2026: o longo passou a ter foto real
 AQUI = os.path.dirname(os.path.abspath(__file__))
 os.environ.setdefault("HYPERFRAMES_NO_TELEMETRY", "1")
 os.environ.setdefault("DO_NOT_TRACK", "1")
