@@ -55,6 +55,7 @@ jobs:
         env:
           JOB: ${{ toJson(github.event.client_payload.job) }}
           FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           KIE_API_KEY: ${{ secrets.KIE_API_KEY }}
           WAVESPEED_API_KEY: ${{ secrets.WAVESPEED_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -74,6 +75,8 @@ jobs:
           path: |
             out/longo.json
             out/thumb.jpg
+            out/faixa_en.mp3
+            out/faixa_es.mp3
           if-no-files-found: ignore
 
       # teste: o mp4 fica nos artefatos (7 dias) para assistir
@@ -122,6 +125,9 @@ jobs:
               else:
                   sh("rm -rf /tmp/pub/.git")
               shutil.copy("res/thumb.jpg", f"/tmp/pub/longo-{job['id']}.jpg")
+              for lg in ("en", "es"):
+                  if os.path.exists(f"res/faixa_{lg}.mp3"):
+                      shutil.copy(f"res/faixa_{lg}.mp3", f"/tmp/pub/longo-{job['id']}-{lg}.mp3")
               if subido:
                   path = "/tmp/pub/longo_historico.csv"
                   novo = not os.path.exists(path)
@@ -141,6 +147,10 @@ jobs:
               txt = (f":clapper: *Futebol Raiz* video longo agendado ({quando} UTC): {r['title']}\n"
                      f"{r['duracao'] // 60}:{r['duracao'] % 60:02d} min, animado (HyperFrames), {r.get('gols', 0)} gols | capa: {r.get('capa')}\n"
                      f"Video: {r['url']}\nCapa: {pub}longo-{job['id']}.jpg")
+              if r.get("faixa_en"):
+                  txt += f"\n:flag-us: Faixa em ingles para subir no Studio (Idiomas > Adicionar idioma > Ingles > Audio): {pub}longo-{job['id']}-en.mp3"
+              if r.get("faixa_es"):
+                  txt += f"\n:flag-es: Faixa em espanhol (Idiomas > Adicionar idioma > Espanhol > Audio): {pub}longo-{job['id']}-es.mp3"
           elif ok and r.get("teste"):
               txt = (f":test_tube: *Futebol Raiz* video longo de TESTE pronto: {r['title']} "
                      f"({r['duracao'] // 60}:{r['duracao'] % 60:02d} min). mp4 nos artefatos: {os.environ['RUN_URL']}\n"

@@ -125,6 +125,15 @@ descricao = (CTA_EBOOK + "\n\n" + job["youtube_description"] + "\n\n" + "\n".joi
              + job.get("source_title", "") + ") " + job.get("source_url", "") + "\n\n" + " ".join("#" + x.replace(" ", "") for x in tags[:5]))
 resultado["descricao"] = descricao
 
+# outros idiomas (31/12/2026, pedido do Marcelo): titulo/descricao em EN e ES pela API + faixas de audio para o Studio
+trad = {}
+if not teste and not os.environ.get("SEM_UPLOAD"):
+    import traducao  # noqa: E402 (motor do Dux Mundi)
+    trad, novas = traducao.tudo(job, "pt", ["en", "es"], PROJ, duracoes, total, marcas,
+                                fundo=f"{AQUI}/audio/estadio_fundo.mp3", vol=0.2)
+    for lg in novas:
+        resultado[f"faixa_{lg}"] = True
+
 
 # ---------- YouTube ----------
 def token():
@@ -140,9 +149,13 @@ def upload():
     status.update({"selfDeclaredMadeForKids": False, "containsSyntheticMedia": False})  # 14/12/2026: Marcelo pediu para nao marcar como IA
     meta = {"snippet": {"title": job["title"][:100], "description": descricao[:4900], "tags": tags,
                         "categoryId": "17", "defaultLanguage": "pt-BR", "defaultAudioLanguage": "pt-BR"}, "status": status}
+    partes = "snippet,status"
+    if trad:
+        meta["localizations"] = {k: {"title": v["title"][:100], "description": v["description"][:4900]} for k, v in trad.items()}
+        partes += ",localizations"
     size = os.path.getsize("out/longo.mp4")
     req = urllib.request.Request(
-        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+        f"https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part={partes}",
         data=json.dumps(meta).encode(), method="POST",
         headers={"Authorization": "Bearer " + tk, "Content-Type": "application/json; charset=UTF-8",
                  "X-Upload-Content-Type": "video/mp4", "X-Upload-Content-Length": str(size)})
